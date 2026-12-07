@@ -46,6 +46,11 @@ besitzt die App), auch wenn `type:bug` ist.
 `app:monitoring` = die Next.js-App `monitoring-dashboard`,
 `app:monitoring-stack` = das Repo `monitoring` (Traefik + Uptime-Kuma).
 
+`app:immo` und `app:trading` gehören zu **Ventures** (GitHub-Topic
+`ventures` an den Repos `immo` und `trading`): Management-Werkzeuge, keine
+internen Apps für Mitarbeitende. So lassen sie sich nicht mit `app:intranet`
+und Co. verwechseln, und Agents finden das richtige Repo.
+
 ## Wie die Pflicht durchgesetzt wird
 
 Linear **Triage Rules** wären der naheliegende Weg, brauchen aber den

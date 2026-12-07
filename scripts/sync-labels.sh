@@ -14,10 +14,13 @@ ORG=8knots-consulting
 # Repos ohne Taxonomie (immo, itto-agent, n8n, monitoring-dashboard) plus
 # `.github` und `devteam` — `.github` trägt die Cross-Repo-Backlog-Issues
 # (#3 Audit-Backlog, #5 CSP-Cutoff) und war bislang selbst untaxonomiert.
+# Ergänzt 2026-12-07 (8KN-522): `trading` (Ventures). Ohne Eintrag bekäme das
+# Repo `app:trading` nie.
 DEFAULT_REPOS=(
   one expense liqui recharge odoo-timesheets shared
   immo itto-agent n8n monitoring-dashboard monitoring
   .github devteam
+  trading
 )
 REPOS=("${@:-${DEFAULT_REPOS[@]}}")
 # Wenn ohne Argumente aufgerufen, expandiert ${@:-...} zu einem String -> splitten:
@@ -43,6 +46,9 @@ LABELS=(
   # HIGH-Advisories unsichtbar (siehe 8KN-78).
   "app:immo|C5DEF5|Betrifft immo (Kompass)"
   "app:itto-agent|C5DEF5|Betrifft itto-agent (Ingo)"
+  # Ventures (8KN-522): immo und trading sind Management-Werkzeuge, keine
+  # internen Apps. Repo `trading`, noch ohne CI (8KN-521).
+  "app:trading|C5DEF5|Betrifft trading (Trading-Cockpit)"
   "app:n8n|C5DEF5|Betrifft n8n (Workflows, Rechnungsimport)"
   # Bewusst präzise beschrieben: es gibt ZWEI monitoring-Repos. `app:monitoring`
   # meint die Next.js-App `monitoring-dashboard`, NICHT den Traefik/Uptime-Kuma-
