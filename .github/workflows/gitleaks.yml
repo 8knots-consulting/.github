@@ -9,8 +9,8 @@ name: Gitleaks
 # stehen für alle in scripts/gitleaks-scan.sh.
 #
 # Geprüft wird nur `HEAD`, damit ein Fund auf einem fremden Branch nicht
-# jeden PR blockiert. Alle Branches prüft einmal pro Woche
-# gitleaks-woche.yml.
+# jeden PR blockiert. Alle Branches prüft einmal pro Woche ein privates Repo
+# mit (README, Abschnitt „Weekly secret scan“).
 #
 # Ausnahmen gibt es heute keine. Kommt eine dazu, dann mit Grund in einer
 # .gitleaks.toml im Repo-Root, nicht in einer .gitleaksignore. Form und

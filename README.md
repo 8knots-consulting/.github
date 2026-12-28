@@ -6,8 +6,7 @@ README.
 - [`.github/workflows/node-ci.yml`](.github/workflows/node-ci.yml) —
   reusable lint + typecheck + build workflow for all 8knots apps.
 - [`.github/workflows/gitleaks-woche.yml`](.github/workflows/gitleaks-woche.yml) —
-  weekly secret scan over all branches, for this repo and as a reusable
-  workflow.
+  reusable workflow for the weekly secret scan over all branches.
 - [`scripts/gitleaks-scan.sh`](scripts/gitleaks-scan.sh) — the one place for
   the Gitleaks version, checksum and options. All workflows here use it.
 - [`profile/README.md`](profile/README.md) — shown on the org page at
@@ -98,6 +97,10 @@ jobs:
     # Same SHA as in ci.yml.
     uses: 8knots-consulting/.github/.github/workflows/gitleaks-woche.yml@<sha>
 ```
+
+This repo has no schedule of its own. It is public, and GitHub disables
+schedules in public repos after 60 days without activity. The weekly scan of
+a private repo clones this one and covers its branches too.
 
 GitHub reports a failed scheduled run to one person only: whoever created
 the workflow or last changed its schedule.

@@ -166,9 +166,12 @@ jobs:
           persist-credentials: false
 
       # Der Ordner wandert vor dem Scan aus dem Checkout heraus, damit Trivy,
-      # Lint und Build ihn nicht sehen.
+      # Lint und Build ihn nicht sehen. Gescannt wird immer vom Repo-Root aus,
+      # sonst fände Gitleaks die .gitleaks.toml dort nicht, wenn der Aufrufer
+      # `working-directory` setzt.
       - name: Gitleaks (Secret-Scan)
         if: inputs.run-gitleaks
+        working-directory: ${{ github.workspace }}
         run: |
           set -euo pipefail
           mv "${GITHUB_WORKSPACE}/.8knots-ci" "${RUNNER_TEMP}/8knots-ci"
@@ -188,6 +191,8 @@ jobs:
             ${{ github.event_name == 'pull_request'
                 && github.event.pull_request.base.sha
                 || github.event.before }}
+          # Nur für das Nachholen des Base-Commits unten.
+          FETCH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -219,7 +224,13 @@ jobs:
           BASE_STATE=none
           if [ -n "${BASE_SHA:-}" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
             if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-              git fetch --no-tags --quiet origin "$BASE_SHA" 2>/dev/null || true
+              # Nach einem Force-Push liegt der alte Stand auf keinem Branch.
+              # Der Checkout speichert kein Token (persist-credentials: false),
+              # deshalb bekommt es nur dieser eine Aufruf.
+              GIT_CONFIG_COUNT=1 \
+              GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)" \
+                git fetch --no-tags --quiet origin "$BASE_SHA" 2>/dev/null || true
             fi
             if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
               git worktree add --detach --quiet /tmp/trivy-base "$BASE_SHA"

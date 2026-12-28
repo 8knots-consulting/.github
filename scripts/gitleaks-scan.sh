@@ -4,7 +4,7 @@
 #
 # Einzige Stelle für Version, Hash und Aufruf in diesem Repo. Es nutzen sie:
 #   gitleaks.yml        Pflicht-Check dieses Repos
-#   gitleaks-woche.yml  Wochenlauf, auch als Reusable Workflow
+#   gitleaks-woche.yml  Wochenlauf der App-Repos (Reusable Workflow)
 #   node-ci.yml         gemeinsame CI, läuft im aufrufenden Repo
 #
 # Aufruf: scripts/gitleaks-scan.sh HEAD    Historie des ausgecheckten Stands

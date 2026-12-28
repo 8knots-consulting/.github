@@ -1,27 +1,17 @@
 name: Gitleaks alle Branches
 
-# Wöchentlicher Secret-Scan über alle Branches. Der Pflicht-Check
-# (gitleaks.yml hier, node-ci.yml in den App-Repos) prüft nur den Stand eines
-# PRs. Ein Schlüssel auf einem Branch ohne PR fiele sonst niemandem auf.
+# Secret-Scan über alle Branches, als Reusable Workflow für die Repos, die
+# node-ci.yml aufrufen. Der Pflicht-Check dort prüft nur den Stand eines PRs.
+# Ein Schlüssel auf einem Branch ohne PR fiele sonst niemandem auf.
 #
-# Kein Pflicht-Check. Er läuft bewusst nicht bei jedem Push, das spart
-# Actions-Minuten.
+# Den Zeitplan trägt der Aufrufer, einmal pro Woche und nicht bei jedem Push,
+# das spart Actions-Minuten. Beispiel: README, Abschnitt „Weekly secret scan“.
 #
-# Läuft für dieses Repo nach Zeitplan und ist zugleich Reusable Workflow für
-# die Repos, die node-ci.yml aufrufen. Beispiel für den Aufruf: README,
-# Abschnitt „Weekly secret scan“.
-#
-# Einen roten Lauf nach Zeitplan meldet GitHub nur einer Person: wer den
-# Workflow angelegt oder den Zeitplan zuletzt geändert hat.
-#
-# Dieses Repo ist öffentlich. GitHub schaltet Zeitpläne in öffentlichen Repos
-# nach 60 Tagen ohne Aktivität ab. Dann im Reiter „Actions“ wieder
-# einschalten.
+# Dieses Repo selbst hat bewusst keinen Zeitplan. Es ist öffentlich, und
+# GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne Aktivität
+# ab. Seine Branches prüft der Wochenlauf eines privaten Repos mit.
 
 on:
-  schedule:
-    - cron: "17 5 * * 1" # montags, 05:17 UTC
-  workflow_dispatch:
   workflow_call:
 
 permissions:
