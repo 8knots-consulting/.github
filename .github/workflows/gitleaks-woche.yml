@@ -1,0 +1,45 @@
+name: Gitleaks alle Branches
+
+# Secret-Scan über alle Branches, als Reusable Workflow für die Repos, die
+# node-ci.yml aufrufen. Der Pflicht-Check dort prüft nur den Stand eines PRs.
+# Ein Schlüssel auf einem Branch ohne PR fiele sonst niemandem auf.
+#
+# Den Zeitplan trägt der Aufrufer, einmal pro Woche und nicht bei jedem Push,
+# das spart Actions-Minuten. Beispiel: README, Abschnitt „Weekly secret scan“.
+#
+# Dieses Repo selbst hat bewusst keinen Zeitplan. Es ist öffentlich, und
+# GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne Aktivität
+# ab. Seine Branches prüft der Wochenlauf eines privaten Repos mit.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks-alle-branches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # holt alle Branches mit voller History
+          persist-credentials: false
+
+      # Aus diesem Repo, im Commit dieses Workflows: Beim Aufruf aus einem
+      # anderen Repo liegt das Skript dort nicht im Checkout.
+      - name: Gitleaks-Skript holen
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .8knots-ci
+          persist-credentials: false
+
+      - name: Gitleaks (alle Branches)
+        run: |
+          set -euo pipefail
+          mv "${GITHUB_WORKSPACE}/.8knots-ci" "${RUNNER_TEMP}/8knots-ci"
+          "${RUNNER_TEMP}/8knots-ci/scripts/gitleaks-scan.sh" --all
