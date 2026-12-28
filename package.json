@@ -1,1 +1,0 @@
-{"name":"probe","version":"0.0.0","private":true,"scripts":{"lint":"echo lint","typecheck":"echo typecheck","test":"node -e \"console.log('test')\"","build":"echo build"}}
