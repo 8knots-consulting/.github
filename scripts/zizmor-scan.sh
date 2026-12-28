@@ -33,10 +33,21 @@ if ! echo "${SHA256}  ${archiv}" | sha256sum -c -; then
 fi
 tar -xzf "$archiv" -C "$RUNNER_TEMP" zizmor
 
+# Nur eingecheckte Workflows und Actions, einzeln übergeben: So zählen auch
+# Dateien aus der .gitignore, und eine für zizmor nicht lesbare dependabot.yml
+# macht den Check nicht rot.
+mapfile -d '' dateien < <(git ls-files -z -- \
+  ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' \
+  ':(glob)**/action.yml' ':(glob)**/action.yaml')
+if [ "${#dateien[@]}" -eq 0 ]; then
+  echo "::error::Keine Workflows gefunden, es wurde nichts geprüft. Läuft das Skript im Root eines Git-Checkouts? Das ist kein Fund."
+  exit 1
+fi
+
 # --no-exit-codes: Funde enden mit 0, jeder andere Code ist ein Fehler von
 # zizmor selbst. --strict-collection: Eine nicht lesbare Datei ist ein Fehler
-# und wird nicht übersprungen. --collect all: auch Dateien, die in der
-# .gitignore stehen.
+# und wird nicht übersprungen. Kennt zizmor eine neue Workflow-Syntax noch
+# nicht, hilft nur eine neuere VERSION.
 bericht="${RUNNER_TEMP}/zizmor.json"
 code=0
 "${RUNNER_TEMP}/zizmor" \
@@ -44,15 +55,14 @@ code=0
   --no-config \
   --no-exit-codes \
   --strict-collection \
-  --collect all \
   --no-progress \
   --format json \
-  . >"$bericht" || code=$?
+  -- "${dateien[@]}" >"$bericht" || code=$?
 
 # Der Typ-Test fängt einen leeren oder abgeschnittenen Bericht ab, der sonst
 # wie „keine Funde“ aussähe.
 if [ "$code" -ne 0 ] || ! jq -es 'length == 1 and (.[0] | type == "array")' "$bericht" >/dev/null; then
-  echo "::error::zizmor selbst ist fehlgeschlagen (Exit-Code ${code}), die Prüfung ist nicht vollständig. Das ist kein Fund, die Ursache steht oben."
+  echo "::error::zizmor selbst ist fehlgeschlagen (Exit-Code ${code}), die Prüfung ist nicht vollständig. Das ist kein Fund, die Ursache steht oben. Kann zizmor dort eine Datei nicht lesen, die GitHub annimmt: zizmor-Version in 8knots-consulting/.github anheben (scripts/zizmor-scan.sh), dann den Pin im Repo."
   exit 1
 fi
 
