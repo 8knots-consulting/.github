@@ -9,8 +9,8 @@ name: Node CI
 #
 # Zwei Klassen von Gates, bewusst getrennt (8KN-48):
 #
-#   1. Code-Korrektheit — Lint, Typecheck, Test, Build, plus Gitleaks und
-#      Trivys Misconfig-/Secret-Regeln. Das Ergebnis hängt nur am Commit:
+#   1. Code-Korrektheit — Lint, Typecheck, Test, Build, plus Gitleaks, zizmor
+#      und Trivys Misconfig-/Secret-Regeln. Das Ergebnis hängt nur am Commit:
 #      derselbe Commit liefert morgen dasselbe Ergebnis. Diese Gates
 #      blocken unbedingt.
 #   2. Supply-Chain-Findings — Vulnerabilities aus einer Advisory-DB, die
@@ -152,12 +152,11 @@ jobs:
           fetch-depth: 0  # gitleaks braucht volle History für detect-mode
           persist-credentials: false
 
-      # Dieser Workflow läuft im aufrufenden Repo, dort liegt das Scan-Skript
-      # nicht im Checkout. Deshalb kommt es aus diesem Repo, in genau dem
+      # Dieser Workflow läuft im aufrufenden Repo, dort liegen die Scan-Skripte
+      # nicht im Checkout. Deshalb kommen sie aus diesem Repo, in genau dem
       # Commit, auf den der Aufrufer pinnt. Version, Hash und Aufruf von
-      # Gitleaks stehen so nur in scripts/gitleaks-scan.sh.
-      - name: Gitleaks-Skript holen
-        if: inputs.run-gitleaks
+      # Gitleaks und zizmor stehen so nur in scripts/.
+      - name: Scan-Skripte holen
         uses: actions/checkout@v5
         with:
           repository: ${{ job.workflow_repository }}
@@ -165,17 +164,26 @@ jobs:
           path: .8knots-ci
           persist-credentials: false
 
-      # Der Ordner wandert vor dem Scan aus dem Checkout heraus, damit Trivy,
-      # Lint und Build ihn nicht sehen. Gescannt wird immer vom Repo-Root aus,
-      # sonst fände Gitleaks die .gitleaks.toml dort nicht, wenn der Aufrufer
-      # `working-directory` setzt.
+      # Der Ordner wandert vor den Scans aus dem Checkout heraus, damit
+      # zizmor, Trivy, Lint und Build ihn nicht sehen.
+      - name: Scan-Skripte aus dem Checkout verschieben
+        working-directory: ${{ github.workspace }}
+        run: mv "${GITHUB_WORKSPACE}/.8knots-ci" "${RUNNER_TEMP}/8knots-ci"
+
+      # Gescannt wird immer vom Repo-Root aus, sonst fände Gitleaks die
+      # .gitleaks.toml dort nicht, wenn der Aufrufer `working-directory`
+      # setzt.
       - name: Gitleaks (Secret-Scan)
         if: inputs.run-gitleaks
         working-directory: ${{ github.workspace }}
-        run: |
-          set -euo pipefail
-          mv "${GITHUB_WORKSPACE}/.8knots-ci" "${RUNNER_TEMP}/8knots-ci"
-          "${RUNNER_TEMP}/8knots-ci/scripts/gitleaks-scan.sh" HEAD
+        run: '"${RUNNER_TEMP}/8knots-ci/scripts/gitleaks-scan.sh" HEAD'
+
+      # Blockt ungeprüfte Eingaben in den Workflows des aufrufenden Repos,
+      # nur die Regel template-injection (8KN-857). Bewusst ohne Schalter:
+      # Ausnahmen stehen mit Grund an der Zeile (README, „zizmor exceptions“).
+      - name: zizmor (ungeprüfte Eingaben in Workflows)
+        working-directory: ${{ github.workspace }}
+        run: '"${RUNNER_TEMP}/8knots-ci/scripts/zizmor-scan.sh"'
 
       # Blockt neu eingeführte Vulnerabilities, nicht die Uhrzeit (8KN-48).
       # Der Head-Scan lädt die Advisory-DB, der Base-Scan läuft mit
@@ -193,6 +201,7 @@ jobs:
                 || github.event.before }}
           # Nur für das Nachholen des Base-Commits unten.
           FETCH_TOKEN: ${{ github.token }}
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
         run: |
           set -euo pipefail
 
@@ -234,7 +243,7 @@ jobs:
             fi
             if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
               git worktree add --detach --quiet /tmp/trivy-base "$BASE_SHA"
-              scan "/tmp/trivy-base/${{ inputs.working-directory }}" /tmp/trivy-base.json --skip-db-update
+              scan "/tmp/trivy-base/${WORKING_DIRECTORY}" /tmp/trivy-base.json --skip-db-update
               git worktree remove --force /tmp/trivy-base
               BASE_STATE=ok
             else
@@ -379,17 +388,20 @@ jobs:
             ${{ inputs.working-directory }}/package-lock.json
             ${{ inputs.working-directory }}/pnpm-lock.yaml
 
+      # `install-command` ist absichtlich ein ganzer Befehl. Er steht fest in
+      # der ci.yml des aufrufenden Repos, wer ihn ändern kann, kann dort auch
+      # direkt Schritte ergänzen. Über env: wäre er genauso ausführbar.
       - name: Install (npm)
         if: inputs.package-manager == 'npm'
         env:
           NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ${{ inputs.install-command || 'npm ci' }}
+        run: ${{ inputs.install-command || 'npm ci' }} # zizmor: ignore[template-injection] Befehl kommt aus der ci.yml des Aufrufers, siehe oben
 
       - name: Install (pnpm)
         if: inputs.package-manager == 'pnpm'
         env:
           NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ${{ inputs.install-command || 'pnpm install --frozen-lockfile' }}
+        run: ${{ inputs.install-command || 'pnpm install --frozen-lockfile' }} # zizmor: ignore[template-injection] Befehl kommt aus der ci.yml des Aufrufers, siehe oben
 
       # Bericht, kein Gate (8KN-48): `audit` fragt die Registry-Advisories
       # bei jedem Lauf neu ab und ist damit genauso zeitabhängig wie der
@@ -397,16 +409,18 @@ jobs:
       # blockierende Vuln-Gate ist der Trivy-Schritt oben.
       - name: Audit (production deps, high+) — Bericht
         if: inputs.run-npm-audit
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
         run: |
           set -uo pipefail
-          if [ "${{ inputs.package-manager }}" = "pnpm" ]; then
+          if [ "$PACKAGE_MANAGER" = "pnpm" ]; then
             pnpm audit --audit-level high --prod > /tmp/audit.txt 2>&1 || true
           else
             npm audit --omit=dev --audit-level=high > /tmp/audit.txt 2>&1 || true
           fi
           cat /tmp/audit.txt
           {
-            echo "## ${{ inputs.package-manager }} audit (Bericht, kein Gate)"
+            echo "## ${PACKAGE_MANAGER} audit (Bericht, kein Gate)"
             echo
             echo '```'
             tail -60 /tmp/audit.txt
@@ -415,14 +429,20 @@ jobs:
 
       - name: Lint
         if: inputs.run-lint
-        run: ${{ inputs.package-manager }} run lint
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        run: '"$PACKAGE_MANAGER" run lint'
 
       - name: Typecheck
-        run: ${{ inputs.package-manager }} run typecheck
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        run: '"$PACKAGE_MANAGER" run typecheck'
 
       - name: Test
         if: inputs.run-test && !inputs.run-coverage
-        run: ${{ inputs.package-manager }} run test
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        run: '"$PACKAGE_MANAGER" run test'
 
       - name: Test (with coverage via c8)
         if: inputs.run-test && inputs.run-coverage
@@ -431,11 +451,13 @@ jobs:
         # zieht c8 ad-hoc — keine zusätzliche devDep in der App nötig.
         # Pattern funktioniert mit Node-Test, Vitest, Jest etc., solange
         # der `test`-Script Node-Code ausführt.
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
         run: |
           npx --yes c8@latest \
             --reporter=lcov --reporter=text \
             --reports-dir=coverage \
-            ${{ inputs.package-manager }} run test
+            "$PACKAGE_MANAGER" run test
 
       - name: Upload coverage report
         # `always() && X` zwingt den Step auch nach failing test zu
@@ -452,4 +474,5 @@ jobs:
         if: inputs.run-build
         env:
           NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ${{ inputs.package-manager }} run build
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        run: '"$PACKAGE_MANAGER" run build'
