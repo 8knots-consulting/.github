@@ -1,0 +1,57 @@
+name: Gitleaks
+
+# Secret-Scan über Working-Tree und Git-History.
+#
+# Die App-Repos der Organisation bekommen Gitleaks über den Reusable
+# Workflow node-ci.yml aus diesem Repo. Der setzt ein Node-Projekt voraus
+# (package.json, Typecheck, Build) und passt auf das Repo selbst nicht.
+# Deshalb steht der Gitleaks-Schritt von dort hier als eigener Workflow, wie
+# in agentic-os: gleiche Version, gleiche Flags. Wird die Version dort
+# angehoben, hier nachziehen.
+#
+# Eine Abweichung: `--log-opts="HEAD"` prüft nur die Historie des geprüften
+# Stands. Ohne die Angabe liest Gitleaks alle Branches, und ein Fund auf
+# einem fremden Branch würde jeden PR blockieren.
+#
+# Ausnahmen gibt es heute keine. Kommt eine dazu, dann mit Grund als
+# Kommentar in der .gitleaksignore im Repo-Root, nicht über das Abschalten
+# des Workflows.
+#
+# Der Job-Name `gitleaks` ist der Name des Checks für den Schutz von `main`.
+# Wer ihn umbenennt, blockiert jeden PR.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # gitleaks braucht volle History für detect-mode
+
+      - name: Gitleaks (Secret-Scan)
+        run: |
+          set -euo pipefail
+          GITLEAKS_VERSION="8.21.2"
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C /tmp gitleaks
+          /tmp/gitleaks detect \
+            --source . \
+            --log-opts="HEAD" \
+            --redact \
+            --verbose \
+            --exit-code 1 \
+            --report-format sarif \
+            --report-path "${RUNNER_TEMP}/gitleaks-report.sarif" || {
+              echo "::error::Gitleaks fand Secrets im Repo. Siehe Output oben. False-Positives via .gitleaksignore im Repo-Root taggen."
+              exit 1
+            }
