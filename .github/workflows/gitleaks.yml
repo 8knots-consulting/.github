@@ -58,6 +58,16 @@ jobs:
           fi
           tar -xzf "$archiv" -C "$RUNNER_TEMP" gitleaks
 
+          # Nicht entfernen: Bricht `git log` mittendrin ab und gab es bis dahin
+          # keinen Fund, endet Gitleaks 8.21.2 trotzdem mit 0. Der Check wäre dann
+          # grün, obwohl nur ein Teil gescannt ist. Deshalb läuft derselbe
+          # `git log` vorher einmal allein. Die Optionen müssen zum Aufruf von
+          # Gitleaks passen: `-p -U0` setzt es selbst, `HEAD` kommt aus --log-opts.
+          if ! git log -p -U0 HEAD >/dev/null; then
+            echo "::error::Die Git-Historie ist nicht vollständig lesbar. Es wurde nichts gescannt."
+            exit 1
+          fi
+
           # Eigener Exit-Code für Funde: Gitleaks endet bei eigenen Fehlern mit 1.
           code=0
           "${RUNNER_TEMP}/gitleaks" detect \
@@ -73,7 +83,7 @@ jobs:
               exit 1
               ;;
             *)
-              echo "::error::Gitleaks selbst ist fehlgeschlagen (Exit-Code ${code}), siehe Ausgabe oben. Das ist kein Fund, aber der Scan ist nicht vollständig."
+              echo "::error::Gitleaks selbst ist fehlgeschlagen (Exit-Code ${code}), der Scan ist nicht vollständig. Stehen oben Funde, gelten sie: sofort melden und den Schlüssel tauschen."
               exit 1
               ;;
           esac
