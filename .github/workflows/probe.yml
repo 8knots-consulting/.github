@@ -6,7 +6,7 @@ permissions:
 jobs:
   standard:
     uses: ./.github/workflows/node-ci.yml
-    with: {working-directory: probe, run-test: true}
+    with: {run-test: true}
   coverage:
     uses: ./.github/workflows/node-ci.yml
-    with: {working-directory: probe, run-test: true, run-coverage: true, install-command: "npm ci --no-audit --no-fund"}
+    with: {run-test: true, run-coverage: true, install-command: "npm ci --no-audit --no-fund"}
