@@ -5,6 +5,11 @@ README.
 
 - [`.github/workflows/node-ci.yml`](.github/workflows/node-ci.yml) —
   reusable lint + typecheck + build workflow for all 8knots apps.
+- [`.github/workflows/gitleaks-woche.yml`](.github/workflows/gitleaks-woche.yml) —
+  weekly secret scan over all branches, for this repo and as a reusable
+  workflow.
+- [`scripts/gitleaks-scan.sh`](scripts/gitleaks-scan.sh) — the one place for
+  the Gitleaks version, checksum and options. All workflows here use it.
 - [`profile/README.md`](profile/README.md) — shown on the org page at
   https://github.com/8knots-consulting.
 - [`scripts/sync-labels.sh`](scripts/sync-labels.sh) — rollt die
@@ -72,3 +77,49 @@ Two consequences worth knowing:
   your PR.** It gets its own `area:security` ticket. This is the rule
   agent personas follow too — otherwise every PR grows into a dependency
   bump.
+
+## Weekly secret scan
+
+`node-ci.yml` scans the history of the checked commit only, so a finding on
+someone else's branch does not block your PR. A key on a branch without a PR
+is caught by the weekly scan over all branches. Add it to every repo that
+uses `node-ci.yml`, as `.github/workflows/gitleaks-woche.yml`:
+
+```yaml
+name: Gitleaks alle Branches
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gitleaks:
+    # Same SHA as in ci.yml.
+    uses: 8knots-consulting/.github/.github/workflows/gitleaks-woche.yml@<sha>
+```
+
+GitHub reports a failed scheduled run to one person only: whoever created
+the workflow or last changed its schedule.
+
+## Gitleaks exceptions
+
+Exceptions go into `.gitleaks.toml` in the repo root, each with a reason.
+Do not use `.gitleaksignore`: its fingerprints contain the commit SHA, and
+the merge commit of a PR and the squash merge both have new ones.
+
+```toml
+[extend]
+useDefault = true
+
+# Reason, ticket
+[[rules]]
+id = "<rule from the finding>"
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^path/to/file\.test\.ts$''']
+regexes = ['''^<made-up value as a pattern>$''']
+```
+
+`condition = "AND"` is required. Without it either line is enough, and the
+whole file is exempt.

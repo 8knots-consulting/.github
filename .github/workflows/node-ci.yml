@@ -93,9 +93,12 @@ on:
         default: ""
       run-gitleaks:
         description: >-
-          Gitleaks-Secret-Scan auf der Working-Tree und Git-History.
-          Default true. Bei Funden Build-Fail. Repo-spezifische
-          False-Positives via `.gitleaksignore` im Repo-Root ignorieren.
+          Gitleaks-Secret-Scan über die Git-History des geprüften Stands,
+          samt Merge-Commits. Default true. Bei Funden Build-Fail. Andere
+          Branches prüft der Wochenlauf (`gitleaks-woche.yml`).
+          Fehlalarme mit Grund in der `.gitleaks.toml` im Repo-Root
+          ausnehmen, über Datei und Muster, nicht in einer
+          `.gitleaksignore` (README, „Gitleaks exceptions“).
         type: boolean
         default: true
       run-trivy:
@@ -147,24 +150,29 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 0  # gitleaks braucht volle History für detect-mode
+          persist-credentials: false
 
+      # Dieser Workflow läuft im aufrufenden Repo, dort liegt das Scan-Skript
+      # nicht im Checkout. Deshalb kommt es aus diesem Repo, in genau dem
+      # Commit, auf den der Aufrufer pinnt. Version, Hash und Aufruf von
+      # Gitleaks stehen so nur in scripts/gitleaks-scan.sh.
+      - name: Gitleaks-Skript holen
+        if: inputs.run-gitleaks
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .8knots-ci
+          persist-credentials: false
+
+      # Der Ordner wandert vor dem Scan aus dem Checkout heraus, damit Trivy,
+      # Lint und Build ihn nicht sehen.
       - name: Gitleaks (Secret-Scan)
         if: inputs.run-gitleaks
         run: |
           set -euo pipefail
-          GITLEAKS_VERSION="8.21.2"
-          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
-            | tar -xz -C /tmp gitleaks
-          /tmp/gitleaks detect \
-            --source . \
-            --redact \
-            --verbose \
-            --exit-code 1 \
-            --report-format sarif \
-            --report-path gitleaks-report.sarif || {
-              echo "::error::Gitleaks fand Secrets im Repo. Siehe Output oben. False-Positives via .gitleaksignore im Repo-Root taggen."
-              exit 1
-            }
+          mv "${GITHUB_WORKSPACE}/.8knots-ci" "${RUNNER_TEMP}/8knots-ci"
+          "${RUNNER_TEMP}/8knots-ci/scripts/gitleaks-scan.sh" HEAD
 
       # Blockt neu eingeführte Vulnerabilities, nicht die Uhrzeit (8KN-48).
       # Der Head-Scan lädt die Advisory-DB, der Base-Scan läuft mit
