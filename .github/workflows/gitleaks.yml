@@ -9,6 +9,10 @@ name: Gitleaks
 # in agentic-os: gleiche Version, gleiche Flags. Wird die Version dort
 # angehoben, hier nachziehen.
 #
+# Eine Abweichung: `--log-opts="HEAD"` prüft nur die Historie des geprüften
+# Stands. Ohne die Angabe liest Gitleaks alle Branches, und ein Fund auf
+# einem fremden Branch würde jeden PR blockieren.
+#
 # Ausnahmen gibt es heute keine. Kommt eine dazu, dann mit Grund als
 # Kommentar in der .gitleaksignore im Repo-Root, nicht über das Abschalten
 # des Workflows.
@@ -42,6 +46,7 @@ jobs:
             | tar -xz -C /tmp gitleaks
           /tmp/gitleaks detect \
             --source . \
+            --log-opts="HEAD" \
             --redact \
             --verbose \
             --exit-code 1 \
