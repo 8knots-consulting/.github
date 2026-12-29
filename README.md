@@ -9,6 +9,9 @@ README.
   reusable workflow for the weekly secret scan over all branches.
 - [`scripts/gitleaks-scan.sh`](scripts/gitleaks-scan.sh) — the one place for
   the Gitleaks version, checksum and options. All workflows here use it.
+- [`scripts/zizmor-scan.sh`](scripts/zizmor-scan.sh) — the one place for the
+  zizmor version, checksum and options. `node-ci.yml` runs it on the
+  workflows of the calling repo, `zizmor.yml` on the ones here.
 - [`profile/README.md`](profile/README.md) — shown on the org page at
   https://github.com/8knots-consulting.
 - [`scripts/sync-labels.sh`](scripts/sync-labels.sh) — rollt die
@@ -58,6 +61,7 @@ the commit, or also on the date:
 | Gate | depends on | blocks |
 |---|---|---|
 | Lint, Typecheck, Test, Build | commit | always |
+| zizmor (`template-injection` only) | commit (rules ship in the pinned binary) | always |
 | Gitleaks, Trivy misconfig + secret rules | commit (rules ship in the pinned binary) | always |
 | Trivy vulnerabilities | commit **and** the advisory DB of the day | only findings the PR introduces |
 | `npm audit` | commit **and** the registry advisories of the day | never — report only |
@@ -126,3 +130,25 @@ regexes = ['''^<made-up value as a pattern>$''']
 
 `condition = "AND"` is required. Without it either line is enough, and the
 whole file is exempt.
+
+## zizmor exceptions
+
+zizmor blocks one thing: an expression such as `${{ inputs.sha }}` inside a
+`run:` script, because its value becomes part of the shell code. The fix is
+almost always to pass it through `env:`:
+
+```yaml
+env:
+  SHA: ${{ inputs.sha }}
+run: echo "$SHA"
+```
+
+If that does not work, add an exception with a reason to the `run:` line. It
+covers the whole script of that step:
+
+```yaml
+run: | # zizmor: ignore[template-injection] <reason>
+```
+
+A `zizmor.yml` in the repo has no effect. It could switch the rule off for
+all workflows without anyone noticing.

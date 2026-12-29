@@ -1,0 +1,33 @@
+name: zizmor
+
+# Sucht in den Workflows dieses Repos nach ungeprüften Eingaben in
+# Shell-Skripten (Regel template-injection, 8KN-857).
+#
+# Der gleiche Schritt in node-ci.yml prüft nur die Workflows der aufrufenden
+# Repos. Dieses Repo ruft node-ci.yml nicht auf, deshalb steht der Check hier
+# als eigener Workflow. Version, Hash und Aufruf stehen für beide in
+# scripts/zizmor-scan.sh.
+#
+# Der Job-Name `zizmor` ist der Name des Checks. Ist er für `main` Pflicht,
+# blockiert ein Umbenennen jeden PR.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: zizmor (ungeprüfte Eingaben in Workflows)
+        run: scripts/zizmor-scan.sh
